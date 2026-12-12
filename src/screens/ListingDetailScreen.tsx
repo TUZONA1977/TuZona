@@ -1,7 +1,8 @@
-import { BadgeCheck, Bike, Clock, Flag, Gift, Play, Share2, ShoppingBag, Store, X, Zap } from 'lucide-react';
+import { BadgeCheck, Bike, Clock, Flag, Gift, Pencil, Play, Share2, ShoppingBag, Store, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { OnlineDot, Stars } from '@/components/Badges';
 import ListingSocial from '@/components/ListingSocial';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { courierFee, fetchProducto, useReviews } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -13,11 +14,13 @@ export default function ListingDetailScreen({
   onBack,
   onChat,
   onNeedAuth,
+  onEdit,
 }: {
   listingId: string;
   onBack: () => void;
   onChat: (productoId: string) => void;
   onNeedAuth: () => void;
+  onEdit: (listing: ProductoConVendedor) => void;
 }) {
   const { session, perfil } = useAuth();
   const [listing, setListing] = useState<ProductoConVendedor | null>(null);
@@ -29,6 +32,8 @@ export default function ListingDetailScreen({
   const [courierAsked, setCourierAsked] = useState(false);
   const [affCode, setAffCode] = useState<string | null>(null);
   const [saleConfirmed, setSaleConfirmed] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showQuickOrder, setShowQuickOrder] = useState(false);
   const [qNombre, setQNombre] = useState('');
   const [qWhatsapp, setQWhatsapp] = useState('');
@@ -128,6 +133,16 @@ export default function ListingDetailScreen({
       p_producto: listing.id,
       p_afiliado: af?.usuario_id ?? null,
     });
+  }
+
+  async function deleteListing() {
+    if (!listing || deleting) return;
+    setDeleting(true);
+    const { error: err } = await supabase.from('productos').delete().eq('id', listing.id);
+    setDeleting(false);
+    if (err) return;
+    setShowDeleteConfirm(false);
+    onBack();
   }
 
   async function enviarPedidoSinRegistro() {
@@ -369,12 +384,28 @@ export default function ListingDetailScreen({
           </div>
         )}
 
-        {/* Confirmar venta (solo vendedor) */}
+        {/* Editar / Eliminar / Confirmar venta (solo vendedor) */}
+        {isOwner && (
+          <div className="mt-4 flex gap-2">
+            <button
+              onClick={() => onEdit(listing)}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full border border-brand-500 bg-white py-3 text-sm font-bold text-brand-600 active:scale-[0.99]"
+            >
+              <Pencil size={15} /> Editar Publicación
+            </button>
+            <button
+              onClick={() => setShowDeleteConfirm(true)}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full border border-red-200 bg-white py-3 text-sm font-bold text-red-500 active:scale-[0.99]"
+            >
+              <Trash2 size={15} /> Eliminar
+            </button>
+          </div>
+        )}
         {isOwner && (
           <button
             onClick={confirmSale}
             disabled={saleConfirmed}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3.5 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-70"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 py-3.5 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-70"
           >
             <Store size={16} />
             {saleConfirmed ? '¡Venta confirmada! Comisión acreditada' : 'Confirmar Venta Entregada'}
@@ -429,6 +460,18 @@ export default function ListingDetailScreen({
         </button>
         {shared && <span className="text-[11px] font-semibold text-emerald-600">¡Enlace listo!</span>}
       </div>
+
+      {showDeleteConfirm && (
+        <ConfirmDialog
+          title="Eliminar publicación"
+          message={`¿Seguro que quieres eliminar "${listing.titulo}"? Esta acción no se puede deshacer.`}
+          confirmLabel="Eliminar"
+          danger
+          busy={deleting}
+          onConfirm={deleteListing}
+          onCancel={() => setShowDeleteConfirm(false)}
+        />
+      )}
 
       {/* Formulario de compra sin registro */}
       {showQuickOrder && (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flame, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Flame, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import ZoneSearchInput from '@/components/ZoneSearchInput';
 
@@ -10,14 +10,26 @@ export default function AuthScreen({ onDone }: { onDone?: () => void }) {
   const [localidad, setLocalidad] = useState('San Sebastián');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const canSubmit =
+    !!email &&
+    password.length >= 6 &&
+    (mode === 'login' || (!!nombre.trim() && password === confirmPassword));
 
   async function submit() {
     setError(null);
     setBusy(true);
     try {
       if (mode === 'signup') {
+        if (password !== confirmPassword) {
+          setError('Las contraseñas no coinciden.');
+          return;
+        }
         const { error: err } = await supabase.auth.signUp({
           email,
           password,
@@ -104,20 +116,53 @@ export default function AuthScreen({ onDone }: { onDone?: () => void }) {
             autoComplete="email"
             className="mt-2 w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
           />
-          <input
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Contraseña (mínimo 6 caracteres)"
-            type="password"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            className="mt-2 w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
-          />
+          <div className="relative mt-2">
+            <input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Contraseña (mínimo 6 caracteres)"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 pr-11 text-sm outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 active:scale-90"
+              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+          {mode === 'signup' && (
+            <div className="relative mt-2">
+              <input
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirmar contraseña"
+                type={showConfirm ? 'text' : 'password'}
+                autoComplete="new-password"
+                className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 pr-11 text-sm outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 active:scale-90"
+                aria-label={showConfirm ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              >
+                {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              {confirmPassword.length > 0 && confirmPassword !== password && (
+                <p className="mt-1 px-1 text-[11px] font-semibold text-red-500">Las contraseñas no coinciden</p>
+              )}
+            </div>
+          )}
 
           {error && <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-600">{error}</p>}
 
           <button
             onClick={submit}
-            disabled={busy || !email || password.length < 6 || (mode === 'signup' && !nombre.trim())}
+            disabled={busy || !canSubmit}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-50"
           >
             {busy && <Loader2 size={16} className="animate-spin" />}

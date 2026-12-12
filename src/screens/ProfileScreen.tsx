@@ -1,30 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Camera,
   Clock,
   Copy,
   Flame,
+  Loader2,
+  Pencil,
   RefreshCw,
   Share2,
   ShieldCheck,
   Star,
+  Trash2,
   TrendingUp,
+  UserX,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { daysUntil } from '@/lib/format';
+import { compressImage } from '@/lib/image';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import CourierPanel from '@/components/CourierPanel';
 import EarningsPanel from '@/components/EarningsPanel';
 import type { ProductoConVendedor, Seller } from '@/lib/types';
 
-export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: string) => void }) {
-  const { session, perfil } = useAuth();
+export default function ProfileScreen({
+  onOpenListing,
+  onEditListing,
+}: {
+  onOpenListing: (id: string) => void;
+  onEditListing: (listing: ProductoConVendedor) => void;
+}) {
+  const { session, perfil, refreshPerfil } = useAuth();
   const [mine, setMine] = useState<ProductoConVendedor[]>([]);
+  const [docFile, setDocFile] = useState<string | null>(null);
+  const [selfieFile, setSelfieFile] = useState<string | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingSelfie, setUploadingSelfie] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [verified, setVerified] = useState(false);
+  const [verifError, setVerifError] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [renewed, setRenewed] = useState<string | null>(null);
   const [featured, setFeatured] = useState<string | null>(null);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const selfieInputRef = useRef<HTMLInputElement>(null);
 
   async function loadMine() {
     if (!perfil) return;
@@ -85,13 +108,137 @@ export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: s
   }
 
   async function submitVerification() {
+    if (!docFile || !selfieFile) return;
     setVerifying(true);
-    await supabase.rpc('solicitar_verificacion');
-    setVerified(true);
+    setVerifError(null);
+    const { error: err } = await supabase.rpc('solicitar_verificacion', {
+      p_doc: docFile,
+      p_selfie: selfieFile,
+    });
     setVerifying(false);
+    if (err) {
+      setVerifError('No se pudo enviar la solicitud. Intenta de nuevo.');
+      return;
+    }
+    await refreshPerfil();
+  }
+
+  async function deleteListing() {
+    if (!deleteId || deleting) return;
+    setDeleting(true);
+    const { error: err } = await supabase.from('productos').delete().eq('id', deleteId);
+    setDeleting(false);
+    if (err) return;
+    setDeleteId(null);
+    loadMine();
+  }
+
+  async function deleteAccount() {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
+    setAccountError(null);
+    const { error: err } = await supabase.rpc('dar_de_baja_cuenta');
+    if (err) {
+      setDeletingAccount(false);
+      setAccountError('No se pudo dar de baja la cuenta. Intenta de nuevo.');
+      return;
+    }
+    await supabase.auth.signOut();
+    window.location.hash = '';
+    window.location.reload();
   }
 
   const totalViews = mine.reduce((s, l) => s + l.vistas, 0);
+
+  const verificationForm = (
+    <div className="mt-2">
+      <p className="text-xs text-slate-500">
+        Sube una foto de tu documento de identidad y una selfie. Un revisor las evaluará antes de otorgar la
+        insignia.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          onClick={() => docInputRef.current?.click()}
+          disabled={uploadingDoc}
+          className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-600 active:scale-[0.99] disabled:opacity-60"
+        >
+          {uploadingDoc ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : docFile ? (
+            <img src={docFile} alt="Documento" className="h-10 w-full rounded-lg object-cover" />
+          ) : (
+            <>
+              <Camera size={14} /> Documento (cédula)
+            </>
+          )}
+        </button>
+        <button
+          onClick={() => selfieInputRef.current?.click()}
+          disabled={uploadingSelfie}
+          className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-600 active:scale-[0.99] disabled:opacity-60"
+        >
+          {uploadingSelfie ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : selfieFile ? (
+            <img src={selfieFile} alt="Selfie" className="h-10 w-full rounded-lg object-cover" />
+          ) : (
+            <>
+              <Camera size={14} /> Selfie
+            </>
+          )}
+        </button>
+      </div>
+      <input
+        ref={docInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          setUploadingDoc(true);
+          try {
+            setDocFile(await compressImage(file));
+          } catch {
+            setVerifError('No se pudo procesar la foto del documento.');
+          }
+          setUploadingDoc(false);
+        }}
+      />
+      <input
+        ref={selfieInputRef}
+        type="file"
+        accept="image/*"
+        capture="user"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          setUploadingSelfie(true);
+          try {
+            setSelfieFile(await compressImage(file));
+          } catch {
+            setVerifError('No se pudo procesar la selfie.');
+          }
+          setUploadingSelfie(false);
+        }}
+      />
+      {verifError && <p className="mt-2 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-600">{verifError}</p>}
+      <button
+        onClick={submitVerification}
+        disabled={verifying || !docFile || !selfieFile}
+        className="mt-3 w-full rounded-full bg-emerald-500 py-2.5 text-xs font-bold text-white active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {verifying ? 'Enviando…' : !docFile || !selfieFile ? 'Sube ambas fotos para enviar' : 'Enviar a verificación'}
+      </button>
+      <p className="mt-2 text-center text-[11px] text-slate-400">
+        La verificación la realiza un revisor humano; no es automática.
+      </p>
+    </div>
+  );
 
   return (
     <div className="px-4 pb-4 pt-4">
@@ -104,7 +251,7 @@ export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: s
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-base font-extrabold text-slate-900">
               {me.name}
-              {(me.verified || verified) && <BadgeCheck size={18} className="text-emerald-600" />}
+              {me.verified && <BadgeCheck size={18} className="text-emerald-600" />}
             </p>
             <p className="text-xs text-slate-500">{me.zone} · Miembro de TuZona</p>
             <div className="mt-1 flex items-center gap-1">
@@ -134,33 +281,26 @@ export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: s
       {/* Verificación de identidad */}
       <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
         <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
-          <ShieldCheck size={16} className="text-emerald-600" /> Identidad Verificada
+          <ShieldCheck size={16} className="text-emerald-600" /> Verificación de Identidad
         </p>
-        {me.verified || verified ? (
+        {perfil.estado_verificacion === 'aprobado' || me.verified ? (
           <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">
             Tu identidad está verificada. Los compradores confían más en ti.
           </p>
-        ) : (
+        ) : perfil.estado_verificacion === 'pendiente' ? (
+          <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-700">
+            Tus documentos fueron recibidos y están <b>En revisión (Pendiente)</b>. Te avisaremos cuando un revisor
+            los apruebe. Esto no es automático.
+          </p>
+        ) : perfil.estado_verificacion === 'rechazado' ? (
           <div className="mt-2">
-            <p className="text-xs text-slate-500">
-              Sube una foto de tu documento de identidad y una selfie para obtener la insignia.
+            <p className="rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-600">
+              Tu verificación fue rechazada. Puedes subir tus fotos nuevamente.
             </p>
-            <div className="mt-3 flex gap-2">
-              <button className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-600">
-                <Camera size={14} /> Documento
-              </button>
-              <button className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-600">
-                <Camera size={14} /> Selfie
-              </button>
-            </div>
-            <button
-              onClick={submitVerification}
-              disabled={verifying}
-              className="mt-3 w-full rounded-full bg-emerald-500 py-2.5 text-xs font-bold text-white active:scale-[0.99] disabled:opacity-60"
-            >
-              {verifying ? 'Verificando…' : 'Enviar a verificación'}
-            </button>
+            {verificationForm}
           </div>
+        ) : (
+          verificationForm
         )}
       </div>
 
@@ -202,6 +342,18 @@ export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: s
                     )}
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      onClick={() => onEditListing(l)}
+                      className="flex items-center gap-1 rounded-full bg-brand-100 px-3 py-1.5 text-[11px] font-bold text-brand-700 active:scale-95"
+                    >
+                      <Pencil size={12} /> Editar
+                    </button>
+                    <button
+                      onClick={() => setDeleteId(l.id)}
+                      className="flex items-center gap-1 rounded-full bg-red-100 px-3 py-1.5 text-[11px] font-bold text-red-600 active:scale-95"
+                    >
+                      <Trash2 size={12} /> Eliminar
+                    </button>
                     <button
                       onClick={() => renew(l.id)}
                       className="flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600 active:scale-95"
@@ -251,6 +403,47 @@ export default function ProfileScreen({ onOpenListing }: { onOpenListing: (id: s
           </div>
         </div>
       </div>
+      {/* Dar de baja la cuenta */}
+      <div className="mt-4 rounded-2xl border border-red-100 bg-white p-4 shadow-card">
+        <p className="flex items-center gap-2 text-sm font-bold text-red-600">
+          <UserX size={16} /> Zona de cuenta
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+          Dar de baja tu cuenta elimina permanentemente tu perfil, todas tus publicaciones y tu historial. Esta
+          acción no se puede deshacer.
+        </p>
+        {accountError && <p className="mt-2 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-600">{accountError}</p>}
+        <button
+          onClick={() => setShowDeleteAccount(true)}
+          className="mt-3 w-full rounded-full border border-red-300 py-2.5 text-xs font-bold text-red-500 active:scale-[0.99]"
+        >
+          Dar de baja mi cuenta
+        </button>
+      </div>
+
+      {/* Confirmaciones */}
+      {deleteId && (
+        <ConfirmDialog
+          title="Eliminar publicación"
+          message="¿Seguro que quieres eliminar este anuncio? Esta acción no se puede deshacer."
+          confirmLabel="Eliminar"
+          danger
+          busy={deleting}
+          onConfirm={deleteListing}
+          onCancel={() => setDeleteId(null)}
+        />
+      )}
+      {showDeleteAccount && (
+        <ConfirmDialog
+          title="Dar de baja mi cuenta"
+          message="Se eliminarán tu perfil, tus publicaciones y todo tu historial en TuZona, y perderás acceso a tu cuenta. Esta acción es permanente."
+          confirmLabel="Dar de baja definitivamente"
+          danger
+          busy={deletingAccount}
+          onConfirm={deleteAccount}
+          onCancel={() => setShowDeleteAccount(false)}
+        />
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Home, Trophy, Plus, MessageCircle, User, Briefcase, MapPin } from 'lucide-react';
 import LocationPicker from '@/components/LocationPicker';
 import { useLocalidad } from '@/lib/localidad';
+import type { ProductoConVendedor } from '@/lib/types';
 import { useAuth } from '@/lib/auth';
 import HomeScreen from '@/screens/HomeScreen';
 import TopScreen from '@/screens/TopScreen';
@@ -10,6 +11,7 @@ import MessagesScreen from '@/screens/MessagesScreen';
 import ProfileScreen from '@/screens/ProfileScreen';
 import AuthScreen from '@/screens/AuthScreen';
 import ListingDetailScreen from '@/screens/ListingDetailScreen';
+import EditListingScreen from '@/screens/EditListingScreen';
 import EmploymentScreen from '@/screens/EmploymentScreen';
 import WelcomeScreen from '@/screens/WelcomeScreen';
 
@@ -57,6 +59,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState(() => !directListingId && !hasSeenWelcome());
   const [welcomeAuth, setWelcomeAuth] = useState(false);
   const [openListing, setOpenListing] = useState<string | null>(() => directListingId);
+  const [editingListing, setEditingListing] = useState<ProductoConVendedor | null>(null);
   const [openChat, setOpenChat] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const { localidad, setLocalidad } = useLocalidad();
@@ -144,7 +147,17 @@ export default function App() {
           )}
 
           <main className="flex-1 pb-20">
-            {showDetail ? (
+            {editingListing ? (
+              <EditListingScreen
+                listing={editingListing}
+                onDone={() => {
+                  setEditingListing(null);
+                  setTab('profile');
+                  showToast('Anuncio actualizado.');
+                }}
+                onCancel={() => setEditingListing(null)}
+              />
+            ) : showDetail ? (
               <ListingDetailScreen
                 listingId={openListing}
                 onBack={() => {
@@ -153,6 +166,7 @@ export default function App() {
                 }}
                 onChat={goChat}
                 onNeedAuth={() => setShowAuth(true)}
+                onEdit={(l) => setEditingListing(l)}
               />
             ) : tab === 'home' ? (
               <HomeScreen onOpenListing={openListingFrom} localidad={localidad ?? 'Todo el País (Nacional)'} />
@@ -170,7 +184,7 @@ export default function App() {
             ) : tab === 'employment' ? (
               <EmploymentScreen localidad={localidad ?? 'Todo el País (Nacional)'} onNeedAuth={() => setShowAuth(true)} />
             ) : (
-              <ProfileScreen onOpenListing={openListingFrom} />
+              <ProfileScreen onOpenListing={openListingFrom} onEditListing={setEditingListing} />
             )}
           </main>
 
@@ -178,7 +192,7 @@ export default function App() {
           <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-lg border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="flex items-center justify-around px-2 py-1.5">
           {tabs.map(({ id, label, icon: Icon }) => {
-            const active = tab === id && !showDetail;
+            const active = tab === id && !showDetail && !editingListing;
             if (id === 'publish') {
               return (
                 <button
@@ -189,6 +203,7 @@ export default function App() {
                       return;
                     }
                     setOpenListing(null);
+                    setEditingListing(null);
                     setTab('publish');
                   }}
                   className="flex flex-col items-center"
@@ -208,6 +223,7 @@ export default function App() {
                 key={id}
                 onClick={() => {
                   setOpenListing(null);
+                  setEditingListing(null);
                   setTab(id);
                 }}
                 className="flex flex-col items-center gap-0.5 px-1.5 py-1 sm:px-3"

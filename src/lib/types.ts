@@ -163,6 +163,8 @@ export interface ListingChallenge {
   claimed: boolean;
 }
 
+export type EstadoVerificacion = 'ninguno' | 'pendiente' | 'aprobado' | 'rechazado';
+
 export interface Perfil {
   id: string;
   nombre: string;
@@ -172,6 +174,9 @@ export interface Perfil {
   verificado: boolean;
   en_linea: boolean;
   saldo: number;
+  doc_cedula_url: string | null;
+  selfie_url: string | null;
+  estado_verificacion: EstadoVerificacion;
 }
 
 export interface Producto {
