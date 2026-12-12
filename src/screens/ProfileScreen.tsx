@@ -14,6 +14,7 @@ import {
   Trash2,
   TrendingUp,
   UserX,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
@@ -46,6 +47,15 @@ export default function ProfileScreen({
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [banco, setBanco] = useState(perfil?.banco ?? '');
+  const [cedulaRif, setCedulaRif] = useState(perfil?.cedula_rif ?? '');
+  const [telefonoPagoMovil, setTelefonoPagoMovil] = useState(perfil?.telefono_pago_movil ?? '');
+  const [zelleEmail, setZelleEmail] = useState(perfil?.zelle_email ?? '');
+  const [binanceId, setBinanceId] = useState(perfil?.binance_id ?? '');
+  const [direccionTienda, setDireccionTienda] = useState(perfil?.direccion_tienda ?? '');
+  const [savingBank, setSavingBank] = useState(false);
+  const [bankSaved, setBankSaved] = useState(false);
   const docInputRef = useRef<HTMLInputElement>(null);
   const selfieInputRef = useRef<HTMLInputElement>(null);
 
@@ -149,6 +159,28 @@ export default function ProfileScreen({
   }
 
   const totalViews = mine.reduce((s, l) => s + l.vistas, 0);
+
+  async function saveBankData() {
+    setSavingBank(true);
+    setBankSaved(false);
+    const { error: err } = await supabase
+      .from('perfiles')
+      .update({
+        banco: banco.trim() || null,
+        cedula_rif: cedulaRif.trim() || null,
+        telefono_pago_movil: telefonoPagoMovil.trim() || null,
+        zelle_email: zelleEmail.trim() || null,
+        binance_id: binanceId.trim() || null,
+        direccion_tienda: direccionTienda.trim() || null,
+      })
+      .eq('id', perfil.id);
+    setSavingBank(false);
+    if (!err) {
+      setBankSaved(true);
+      await refreshPerfil();
+      setTimeout(() => setBankSaved(false), 2500);
+    }
+  }
 
   const verificationForm = (
     <div className="mt-2">
@@ -276,6 +308,77 @@ export default function ProfileScreen({
             <p className="text-[11px] text-slate-500">Con delivery</p>
           </div>
         </div>
+      </div>
+
+      {/* Datos de cobro de la tienda */}
+      <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
+        <button onClick={() => setBankOpen((v) => !v)} className="flex w-full items-center justify-between">
+          <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
+            <Wallet size={16} className="text-emerald-600" /> Datos de cobro de la tienda
+          </p>
+          <span className="text-[11px] font-bold text-brand-600">{bankOpen ? 'Ocultar' : 'Configurar'}</span>
+        </button>
+        {!bankOpen ? (
+          perfil.direccion_tienda && (
+            <p className="mt-2 rounded-xl bg-slate-50 p-3 text-[11px] font-semibold text-slate-600">
+              Retiro en: {perfil.direccion_tienda}
+            </p>
+          )
+        ) : (
+          <div className="mt-3 space-y-2">
+            <p className="text-[11px] leading-4 text-slate-400">
+              Estos datos se le muestran al comprador con un botón de copiar al ver tu anuncio.
+            </p>
+            <input
+              value={banco}
+              onChange={(e) => setBanco(e.target.value)}
+              placeholder="Banco (ej. Banco de Venezuela, Mercantil…)"
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <input
+              value={cedulaRif}
+              onChange={(e) => setCedulaRif(e.target.value)}
+              placeholder="Cédula o RIF del titular"
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <input
+              value={telefonoPagoMovil}
+              onChange={(e) => setTelefonoPagoMovil(e.target.value)}
+              placeholder="Teléfono de Pago Móvil (ej. 0412-5550000)"
+              inputMode="tel"
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <input
+              value={zelleEmail}
+              onChange={(e) => setZelleEmail(e.target.value)}
+              placeholder="Correo Zelle (para pagos en $)"
+              type="email"
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <input
+              value={binanceId}
+              onChange={(e) => setBinanceId(e.target.value)}
+              placeholder="ID de Binance (opcional)"
+              className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <textarea
+              value={direccionTienda}
+              onChange={(e) => setDireccionTienda(e.target.value)}
+              placeholder="Dirección exacta de la tienda / retiro (calle, casa, local, referencia…)"
+              rows={2}
+              className="w-full resize-none rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
+            />
+            <button
+              onClick={saveBankData}
+              disabled={savingBank}
+              className={`w-full rounded-full py-2.5 text-xs font-bold text-white active:scale-[0.99] disabled:opacity-60 ${
+                bankSaved ? 'bg-emerald-500' : 'bg-brand-500'
+              }`}
+            >
+              {savingBank ? 'Guardando…' : bankSaved ? '¡Datos guardados!' : 'Guardar datos de cobro'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Verificación de identidad */}

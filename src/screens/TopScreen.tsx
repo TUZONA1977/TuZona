@@ -58,7 +58,7 @@ export default function TopScreen({ onOpenListing }: { onOpenListing: (id: strin
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-slate-900">{l.titulo}</p>
-                <p className="text-sm font-extrabold text-brand-600">{formatPrice(l.precio)}</p>
+                <p className="text-sm font-extrabold text-brand-600">{formatPrice(l.precio, l.moneda)}</p>
                 <div className="mt-0.5 flex items-center gap-1.5">
                   <Stars rating={l.calificacion} size={12} />
                   <span className="text-[11px] text-slate-400">

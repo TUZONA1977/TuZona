@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Home, Trophy, Plus, MessageCircle, User, Briefcase, MapPin } from 'lucide-react';
 import LocationPicker from '@/components/LocationPicker';
+import NotificationBell from '@/components/NotificationBell';
 import { useLocalidad } from '@/lib/localidad';
 import type { ProductoConVendedor } from '@/lib/types';
 import { useAuth } from '@/lib/auth';
@@ -100,25 +101,10 @@ export default function App() {
     setOpenListing(id);
   }
 
-  function goChat(sellerId: string) {
+  function goChat(sellerId: string, conversacionId?: string) {
     setTab('messages');
     setOpenListing(null);
-    // Abrimos el chat del vendedor si existe en la lista; si no, el primero.
-    setTimeout(() => {
-      // El chat se resuelve dentro de MessagesScreen vía openChatId; si no
-      // existe un chat con ese vendedor, se muestra la lista.
-      setOpenChat(sellerIdToChatHint(sellerId));
-    }, 0);
-  }
-
-  function sellerIdToChatHint(sellerId: string): string | null {
-    // Los chats demo usan estos ids fijos de vendedor.
-    const map: Record<string, string> = {
-      '22222222-2222-2222-2222-222222222222': 'd0000001-0000-0000-0000-000000000001',
-      '11111111-1111-1111-1111-111111111111': 'd0000001-0000-0000-0000-000000000002',
-      '33333333-3333-3333-3333-333333333333': 'd0000001-0000-0000-0000-000000000003',
-    };
-    return map[sellerId] ?? null;
+    setOpenChat(conversacionId ?? null);
   }
 
   const showDetail = openListing !== null;
@@ -136,13 +122,16 @@ export default function App() {
             <img src="/logo_tuzona.png" alt="TuZona" className="h-16 w-16 rounded-2xl bg-white object-cover shadow-card" />
             <span className="text-2xl font-extrabold tracking-tight text-slate-900">Tu<span className="text-brand-600">Zona</span></span>
           </div>
-          <button
-            onClick={() => setShowLocationPicker(true)}
-            className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-card active:scale-95"
-          >
-            <MapPin size={13} className="text-brand-600" />
-            {localidad ?? 'Elegir zona'}
-          </button>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <button
+              onClick={() => setShowLocationPicker(true)}
+              className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-card active:scale-95"
+            >
+              <MapPin size={13} className="text-brand-600" />
+              {localidad ?? 'Elegir zona'}
+            </button>
+          </div>
         </header>
           )}
 

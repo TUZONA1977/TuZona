@@ -6,36 +6,13 @@ import {
   PAYMENT_METHODS,
   type CommissionType,
   type DeliveryType,
+  type Moneda,
   type Scope,
 } from '@/lib/types';
+import { compressImage } from '@/lib/image';
 import { supabase } from '@/lib/supabase';
 
 const MAX_PHOTOS = 10;
-const MAX_DIMENSION = 1280;
-const JPEG_QUALITY = 0.72;
-
-async function compressImage(file: File): Promise<string> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error('No se pudo leer la foto'));
-    reader.readAsDataURL(file);
-  });
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Foto inválida'));
-    image.src = dataUrl;
-  });
-  const scale = Math.min(1, MAX_DIMENSION / Math.max(img.width, img.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(img.width * scale));
-  canvas.height = Math.max(1, Math.round(img.height * scale));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return dataUrl;
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-}
 
 const DELIVERY_OPTIONS: { id: DeliveryType; label: string; detail: string }[] = [
   { id: 'sin_delivery', label: 'Sin delivery (Retiro personal)', detail: 'El comprador retira directamente contigo.' },
@@ -48,6 +25,7 @@ export default function PublishScreen({ onDone }: { onDone: () => void }) {
   const [category, setCategory] = useState('');
   const [condition, setCondition] = useState('');
   const [price, setPrice] = useState('');
+  const [moneda, setMoneda] = useState<Moneda>('Bs');
   const [scope, setScope] = useState<Scope>('local');
   const [payments, setPayments] = useState<string[]>([]);
   const [schedule, setSchedule] = useState('');
@@ -108,28 +86,29 @@ export default function PublishScreen({ onDone }: { onDone: () => void }) {
     const { data: newListing, error: err } = await supabase
       .from('productos')
       .insert({
-      titulo: title.trim(),
-      descripcion: null,
-      categoria: category,
-      estado: condition,
-      precio: Number(price) || 0,
-      alcance: scope,
-      metodos_pago: payments,
-      horario: schedule.trim() || null,
-      delivery: deliveryType !== 'sin_delivery',
-      delivery_costo: deliveryType === 'sin_delivery' ? 0 : Number(deliveryCost) || 0,
-      tipo_delivery: deliveryType,
-      comision: commissionType === 'porcentaje' ? commissionAmount : 0,
-      comision_tipo: commissionType,
-      comision_valor: commissionAmount,
-      reto_meta: challengeOn ? challengeGoal : null,
-      reto_premio: challengeOn ? challengePrize.trim() || 'Producto gratis' : null,
-      fotos: photos,
-      destacado: false,
-      en_linea: true,
-      distancia_km: scope === 'local' ? 1.0 : null,
-      expira_en: new Date(Date.now() + hours * 3_600_000).toISOString(),
-    })
+        titulo: title.trim(),
+        descripcion: null,
+        categoria: category,
+        estado: condition,
+        precio: Number(price) || 0,
+        moneda,
+        alcance: scope,
+        metodos_pago: payments,
+        horario: schedule.trim() || null,
+        delivery: deliveryType !== 'sin_delivery',
+        delivery_costo: deliveryType === 'sin_delivery' ? 0 : Number(deliveryCost) || 0,
+        tipo_delivery: deliveryType,
+        comision: commissionType === 'porcentaje' ? commissionAmount : 0,
+        comision_tipo: commissionType,
+        comision_valor: commissionAmount,
+        reto_meta: challengeOn ? challengeGoal : null,
+        reto_premio: challengeOn ? challengePrize.trim() || 'Producto gratis' : null,
+        fotos: photos,
+        destacado: false,
+        en_linea: true,
+        distancia_km: scope === 'local' ? 1.0 : null,
+        expira_en: new Date(Date.now() + hours * 3_600_000).toISOString(),
+      })
       .select('id')
       .single();
     setSaving(false);
@@ -139,6 +118,22 @@ export default function PublishScreen({ onDone }: { onDone: () => void }) {
     }
     onDone();
   }
+
+  const monedaToggle = (
+    <div className="flex rounded-full bg-white p-0.5 shadow-sm">
+      {(['Bs', '$'] as const).map((m) => (
+        <button
+          key={m}
+          onClick={() => setMoneda(m)}
+          className={`rounded-full px-2.5 py-1 text-xs font-extrabold transition-colors ${
+            moneda === m ? 'bg-brand-500 text-white' : 'text-slate-400'
+          }`}
+        >
+          {m}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="px-4 pb-6 pt-4">
@@ -250,15 +245,18 @@ export default function PublishScreen({ onDone }: { onDone: () => void }) {
           ))}
         </div>
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-100 px-3">
-          <span className="text-sm font-semibold text-slate-500">Bs</span>
+          {monedaToggle}
           <input
             value={price}
             onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ''))}
-            placeholder="Precio"
+            placeholder={moneda === 'Bs' ? 'Precio en bolívares' : 'Precio en dólares'}
             inputMode="decimal"
             className="w-full bg-transparent py-2.5 text-sm outline-none"
           />
         </div>
+        <p className="mt-1.5 text-[11px] text-slate-400">
+          Elige en qué moneda cobras: los compradores verán el precio en {moneda === 'Bs' ? 'bolívares (Bs)' : 'dólares ($)'}.
+        </p>
       </section>
 
       {/* Alcance y pagos */}
@@ -296,7 +294,7 @@ export default function PublishScreen({ onDone }: { onDone: () => void }) {
           value={schedule}
           onChange={(e) => setSchedule(e.target.value)}
           placeholder="Horario de atención (ej. Lun a Dom 9:00 - 18:00)"
-          className="mt-3 w-full rounded-xl bg-slate-100 px-3 py-2.5 text-sm outline-none"
+          className="mt-3 w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
         />
       </section>
 

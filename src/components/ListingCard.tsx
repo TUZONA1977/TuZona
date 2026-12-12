@@ -43,7 +43,7 @@ export default function ListingCard({
       </div>
       <div className="p-3">
         <p className="truncate text-sm font-bold text-slate-900">{listing.titulo}</p>
-        <p className="mt-0.5 text-base font-extrabold text-brand-600">{formatPrice(listing.precio)}</p>
+        <p className="mt-0.5 text-base font-extrabold text-brand-600">{formatPrice(listing.precio, listing.moneda)}</p>
         <div className="mt-1.5 flex items-center justify-between gap-2">
           {listing.perfiles && (
             <div className="flex min-w-0 items-center gap-1.5">

@@ -1,4 +1,4 @@
-import { BadgeCheck, Bike, Clock, Flag, Gift, Pencil, Play, Share2, ShoppingBag, Store, Trash2, X, Zap } from 'lucide-react';
+import { BadgeCheck, Bike, Clock, Copy, Flag, Gift, Pencil, Play, Share2, ShoppingBag, Store, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { OnlineDot, Stars } from '@/components/Badges';
 import ListingSocial from '@/components/ListingSocial';
@@ -7,6 +7,7 @@ import { courierFee, fetchProducto, useReviews } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { commissionLabel, deliveryLabel, formatPrice, getDeliveryType } from '@/lib/format';
+import { Wallet } from 'lucide-react';
 import type { ProductoConVendedor } from '@/lib/types';
 
 export default function ListingDetailScreen({
@@ -18,7 +19,7 @@ export default function ListingDetailScreen({
 }: {
   listingId: string;
   onBack: () => void;
-  onChat: (productoId: string) => void;
+  onChat: (productoId: string, conversacionId?: string) => void;
   onNeedAuth: () => void;
   onEdit: (listing: ProductoConVendedor) => void;
 }) {
@@ -34,6 +35,8 @@ export default function ListingDetailScreen({
   const [saleConfirmed, setSaleConfirmed] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [startingChat, setStartingChat] = useState(false);
   const [showQuickOrder, setShowQuickOrder] = useState(false);
   const [qNombre, setQNombre] = useState('');
   const [qWhatsapp, setQWhatsapp] = useState('');
@@ -63,6 +66,26 @@ export default function ListingDetailScreen({
     return affCode ? `${base}/?ref=${listing?.id}&aff=${affCode}` : `${base}/?ref=${listing?.id}`;
   }
 
+  function paymentText(): string {
+    const p = listing.perfiles;
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.banco) parts.push(`Banco: ${p.banco}`);
+    if (p.cedula_rif) parts.push(`Cédula/RIF: ${p.cedula_rif}`);
+    if (p.telefono_pago_movil) parts.push(`Pago móvil: ${p.telefono_pago_movil}`);
+    if (p.zelle_email) parts.push(`Zelle: ${p.zelle_email}`);
+    if (p.binance_id) parts.push(`Binance ID: ${p.binance_id}`);
+    return parts.join(' | ');
+  }
+
+  async function copyPaymentData() {
+    const text = paymentText();
+    if (!text) return;
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
   function share() {
     if (!listing) return;
     const url = shareUrl();
@@ -74,6 +97,40 @@ export default function ListingDetailScreen({
     setShared(true);
   }
 
+  async function startChat() {
+    if (!session) {
+      onNeedAuth();
+      return;
+    }
+    if (!listing || !perfil || startingChat) return;
+    if (perfil.id === listing.vendedor_id) {
+      onChat(listing.id);
+      return;
+    }
+    setStartingChat(true);
+    // Reutiliza la conversación existente o crea una nueva para este producto
+    const { data: existing } = await supabase
+      .from('conversaciones')
+      .select('id')
+      .eq('producto_id', listing.id)
+      .eq('comprador_id', perfil.id)
+      .maybeSingle();
+    let chatId = existing?.id ?? null;
+    if (!chatId) {
+      const { data: created, error: err } = await supabase
+        .from('conversaciones')
+        .insert({ producto_id: listing.id, comprador_id: perfil.id, vendedor_id: listing.vendedor_id })
+        .select('id')
+        .single();
+      if (err || !created) {
+        setStartingChat(false);
+        return;
+      }
+      chatId = created.id;
+    }
+    setStartingChat(false);
+    onChat(listing.id, chatId);
+  }
   async function affiliate() {
     if (!session) {
       onNeedAuth();
@@ -245,7 +302,7 @@ export default function ListingDetailScreen({
           </span>
         )}
         <h1 className="text-xl font-extrabold leading-snug text-slate-900">{listing.titulo}</h1>
-        <p className="mt-1 text-2xl font-extrabold text-brand-600">{formatPrice(listing.precio)}</p>
+        <p className="mt-1 text-2xl font-extrabold text-brand-600">{formatPrice(listing.precio, listing.moneda)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">{listing.estado}</span>
           <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">{listing.categoria}</span>
@@ -265,6 +322,33 @@ export default function ListingDetailScreen({
         </div>
         {listing.descripcion && (
           <p className="mt-3 text-sm leading-relaxed text-slate-600">{listing.descripcion}</p>
+        )}
+
+        {/* Datos de pago del vendedor (copiar 1 clic) */}
+        {listing.perfiles && paymentText() && (
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
+            <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
+              <Wallet size={16} className="text-emerald-600" /> Datos de pago del vendedor
+            </p>
+            <div className="mt-2 space-y-1">
+              {listing.perfiles.banco && <p className="text-xs text-slate-600">Banco: <b>{listing.perfiles.banco}</b></p>}
+              {listing.perfiles.cedula_rif && <p className="text-xs text-slate-600">Cédula/RIF: <b>{listing.perfiles.cedula_rif}</b></p>}
+              {listing.perfiles.telefono_pago_movil && <p className="text-xs text-slate-600">Pago móvil: <b>{listing.perfiles.telefono_pago_movil}</b></p>}
+              {listing.perfiles.zelle_email && <p className="text-xs text-slate-600">Zelle: <b>{listing.perfiles.zelle_email}</b></p>}
+              {listing.perfiles.binance_id && <p className="text-xs text-slate-600">Binance ID: <b>{listing.perfiles.binance_id}</b></p>}
+            </div>
+            <button
+              onClick={copyPaymentData}
+              className={`mt-3 flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-bold text-white active:scale-[0.99] ${copied ? 'bg-emerald-500' : 'bg-slate-900'}`}
+            >
+              <Copy size={14} /> {copied ? '¡Datos copiados!' : 'Copiar datos de pago'}
+            </button>
+            {listing.perfiles.direccion_tienda && (
+              <p className="mt-2 rounded-xl bg-slate-50 p-3 text-[11px] font-semibold text-slate-600">
+                Retiro en: {listing.perfiles.direccion_tienda}
+              </p>
+            )}
+          </div>
         )}
 
         <button
@@ -317,7 +401,7 @@ export default function ListingDetailScreen({
             </p>
             <div className="mt-2 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
               <span className="text-xs font-semibold text-slate-600">Tarifa estimada</span>
-              <span className="text-sm font-extrabold text-brand-600">≈ {formatPrice(courierFee(listing.distancia_km))}</span>
+              <span className="text-sm font-extrabold text-brand-600">≈ {formatPrice(courierFee(listing.distancia_km), 'Bs')}</span>
             </div>
             <div className="mt-2 flex items-center gap-2">
               {onlineCouriers.map((c) => (
@@ -447,16 +531,11 @@ export default function ListingDetailScreen({
           <Share2 size={20} />
         </button>
         <button
-          onClick={() => {
-            if (!session) {
-              onNeedAuth();
-              return;
-            }
-            onChat(listing.id);
-          }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 text-sm font-bold text-white active:scale-[0.98]"
+          onClick={startChat}
+          disabled={startingChat}
+          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 text-sm font-bold text-white active:scale-[0.98] disabled:opacity-60"
         >
-          <ShoppingBag size={18} /> Chatear / Pedir TuZona
+          <ShoppingBag size={18} /> {startingChat ? 'Abriendo chat…' : 'Chatear / Pedir TuZona'}
         </button>
         {shared && <span className="text-[11px] font-semibold text-emerald-600">¡Enlace listo!</span>}
       </div>
@@ -489,7 +568,7 @@ export default function ListingDetailScreen({
                   <Zap size={19} className="text-emerald-500" /> Comprar / Pedir Sin Registro
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {listing.titulo} · {formatPrice(listing.precio)}
+                  {listing.titulo} · {formatPrice(listing.precio, listing.moneda)}
                 </p>
               </div>
               <button onClick={() => setShowQuickOrder(false)} className="rounded-full bg-slate-100 p-2 text-slate-500" aria-label="Cerrar">
