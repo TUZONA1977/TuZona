@@ -1,6 +1,16 @@
 export type Scope = 'local' | 'nacional';
 export type CommissionType = 'porcentaje' | 'bono';
 export type DeliveryType = 'sin_delivery' | 'propio' | 'externo_tuzona';
+export type Moneda = 'Bs' | '$';
+export type ModalidadPedido = 'retiro_tienda' | 'mototaxi_tuzona';
+export type EstadoPedido =
+  | 'en_preparacion'
+  | 'listo_para_retirar'
+  | 'mototaxi_solicitado'
+  | 'en_camino'
+  | 'entregado'
+  | 'cancelado';
+export type EstadoVerificacion = 'ninguno' | 'pendiente' | 'aprobado' | 'rechazado';
 
 export const CATEGORIES = [
   'Comida Rápida',
@@ -163,8 +173,6 @@ export interface ListingChallenge {
   claimed: boolean;
 }
 
-export type EstadoVerificacion = 'ninguno' | 'pendiente' | 'aprobado' | 'rechazado';
-
 export interface Perfil {
   id: string;
   nombre: string;
@@ -177,6 +185,12 @@ export interface Perfil {
   doc_cedula_url: string | null;
   selfie_url: string | null;
   estado_verificacion: EstadoVerificacion;
+  banco: string | null;
+  cedula_rif: string | null;
+  telefono_pago_movil: string | null;
+  zelle_email: string | null;
+  binance_id: string | null;
+  direccion_tienda: string | null;
 }
 
 export interface Producto {
@@ -187,6 +201,7 @@ export interface Producto {
   categoria: string;
   estado: string;
   precio: number;
+  moneda: Moneda;
   alcance: 'local' | 'nacional';
   metodos_pago: string[];
   horario: string | null;
@@ -245,4 +260,73 @@ export interface RetoProgreso {
   clientes: number;
   premio: string;
   reclamado: boolean;
+}
+
+export interface Conversacion {
+  id: string;
+  producto_id: string;
+  comprador_id: string;
+  vendedor_id: string;
+  ultimo_mensaje: string;
+  ultimo_mensaje_en: string;
+  creado_en: string;
+  producto: Pick<Producto, 'id' | 'titulo' | 'fotos' | 'precio' | 'moneda'> | null;
+  comprador: Perfil | null;
+  vendedor: Perfil | null;
+}
+
+export interface MensajeChat {
+  id: string;
+  conversacion_id: string;
+  autor_id: string;
+  texto: string;
+  creado_en: string;
+}
+
+export interface Pedido {
+  id: string;
+  producto_id: string;
+  comprador_id: string | null;
+  nombre: string;
+  whatsapp: string;
+  direccion_entrega: string | null;
+  modalidad: ModalidadPedido;
+  estado: EstadoPedido;
+  tarifa: number;
+  total: number;
+  moneda: Moneda;
+  tienda_direccion: string | null;
+  listo_en: string | null;
+  creado_en: string;
+  producto?: Pick<Producto, 'id' | 'titulo' | 'fotos' | 'moneda' | 'vendedor_id'> | null;
+}
+
+export type TipoNotificacion =
+  | 'nueva_compra'
+  | 'pregunta'
+  | 'mensaje'
+  | 'pedido_listo'
+  | 'mototaxi_en_camino'
+  | 'venta_afiliada';
+
+export interface Notificacion {
+  id: string;
+  usuario_id: string;
+  tipo: TipoNotificacion;
+  titulo: string;
+  cuerpo: string;
+  leida: boolean;
+  referencia_id: string | null;
+  creado_en: string;
+}
+
+export interface VentaConfirmada {
+  id: string;
+  producto_id: string;
+  vendedor_id: string;
+  afiliado_id: string | null;
+  monto: number;
+  comision: number;
+  creado_en: string;
+  producto?: { titulo: string; moneda: Moneda } | null;
 }

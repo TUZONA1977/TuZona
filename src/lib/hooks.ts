@@ -2,10 +2,14 @@ import { useEffect, useState, useCallback } from 'react';
 import type {
   Afiliacion,
   Chat,
+  Conversacion,
   Courier,
   DeliveryRequest as DeliveryRequestRow,
   InviteProgress,
   ListingChallenge,
+  MensajeChat,
+  Notificacion,
+  Pedido,
   Perfil,
   Producto,
   ProductoConVendedor,
@@ -160,6 +164,216 @@ export function useRetosProgreso(afiliadoId: string | null) {
   return { retos, refresh: fetchRetos };
 }
 
+export function useNotificaciones(userId: string | null) {
+  const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
+
+  const fetchNotificaciones = useCallback(async () => {
+    if (!userId) {
+      setNotificaciones([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('notificaciones')
+      .select('*')
+      .eq('usuario_id', userId)
+      .order('creado_en', { ascending: false })
+      .limit(30);
+    setNotificaciones((data ?? []) as Notificacion[]);
+  }, [userId]);
+
+  useEffect(() => {
+    fetchNotificaciones();
+    if (!userId) return;
+    const channel = supabase.channel(`notificaciones-${userId}`);
+    channel.on(
+      'postgres_changes' as never,
+      { event: '*', table: 'notificaciones', filter: `usuario_id=eq.${userId}` } as never,
+      () => {
+        fetchNotificaciones();
+      },
+    );
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchNotificaciones, userId]);
+
+  const unread = notificaciones.filter((n) => !n.leida).length;
+
+  async function markAllRead() {
+    if (!userId) return;
+    await supabase
+      .from('notificaciones')
+      .update({ leida: true })
+      .eq('usuario_id', userId)
+      .eq('leida', false);
+    fetchNotificaciones();
+  }
+
+  return { notificaciones, unread, refresh: fetchNotificaciones, markAllRead };
+}
+
+export function useMisPedidos(compradorId: string | null) {
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+
+  const fetchPedidos = useCallback(async () => {
+    if (!compradorId) {
+      setPedidos([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('pedidos')
+      .select('*, producto:productos(id, titulo, fotos, moneda, vendedor_id)')
+      .eq('comprador_id', compradorId)
+      .order('creado_en', { ascending: false });
+    setPedidos((data ?? []) as unknown as Pedido[]);
+  }, [compradorId]);
+
+  useEffect(() => {
+    fetchPedidos();
+    if (!compradorId) return;
+    const channel = supabase.channel(`pedidos-comprador-${compradorId}`);
+    channel.on(
+      'postgres_changes' as never,
+      { event: '*', table: 'pedidos' } as never,
+      () => {
+        fetchPedidos();
+      },
+    );
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchPedidos, compradorId]);
+
+  return { pedidos, refresh: fetchPedidos };
+}
+
+export function usePedidosRecibidos(vendedorId: string | null) {
+  const [pedidos, setPedidos] = useState<(Pedido & { producto: { titulo: string } | null })[]>([]);
+
+  const fetchPedidos = useCallback(async () => {
+    if (!vendedorId) {
+      setPedidos([]);
+      return;
+    }
+    const { data: mios } = await supabase
+      .from('productos')
+      .select('id')
+      .eq('vendedor_id', vendedorId);
+    const ids = (mios ?? []).map((p: { id: string }) => p.id);
+    if (ids.length === 0) {
+      setPedidos([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('pedidos')
+      .select('*, producto:productos(titulo)')
+      .in('producto_id', ids)
+      .order('creado_en', { ascending: false });
+    setPedidos((data ?? []) as unknown as (Pedido & { producto: { titulo: string } | null })[]);
+  }, [vendedorId]);
+
+  useEffect(() => {
+    fetchPedidos();
+    if (!vendedorId) return;
+    const channel = supabase.channel(`pedidos-vendedor-${vendedorId}`);
+    channel.on(
+      'postgres_changes' as never,
+      { event: '*', table: 'pedidos' } as never,
+      () => {
+        fetchPedidos();
+      },
+    );
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchPedidos, vendedorId]);
+
+  return { pedidos, refresh: fetchPedidos };
+}
+
+export function useConversaciones(userId: string | null) {
+  const [conversaciones, setConversaciones] = useState<Conversacion[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchConversaciones = useCallback(async () => {
+    if (!userId) {
+      setConversaciones([]);
+      setLoading(false);
+      return;
+    }
+    const { data } = await supabase
+      .from('conversaciones')
+      .select(`
+        *,
+        producto:productos(id, titulo, fotos, precio, moneda),
+        comprador:perfiles!conversaciones_comprador_id_fkey(*),
+        vendedor:perfiles!conversaciones_vendedor_id_fkey(*)
+      `)
+      .or(`comprador_id.eq.${userId},vendedor_id.eq.${userId}`)
+      .order('ultimo_mensaje_en', { ascending: false });
+    setConversaciones((data ?? []) as unknown as Conversacion[]);
+    setLoading(false);
+  }, [userId]);
+
+  useEffect(() => {
+    fetchConversaciones();
+    if (!userId) return;
+    const channel = supabase.channel(`conversaciones-${userId}`);
+    channel.on(
+      'postgres_changes' as never,
+      { event: '*', table: 'conversaciones' } as never,
+      () => {
+        fetchConversaciones();
+      },
+    );
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchConversaciones, userId]);
+
+  return { conversaciones, loading, refresh: fetchConversaciones };
+}
+
+export function useMensajes(conversacionId: string | null) {
+  const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
+
+  const fetchMensajes = useCallback(async () => {
+    if (!conversacionId) {
+      setMensajes([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('mensajes_chat')
+      .select('*')
+      .eq('conversacion_id', conversacionId)
+      .order('creado_en', { ascending: true });
+    setMensajes((data ?? []) as MensajeChat[]);
+  }, [conversacionId]);
+
+  useEffect(() => {
+    fetchMensajes();
+    if (!conversacionId) return;
+    const channel = supabase.channel(`mensajes-${conversacionId}`);
+    channel.on(
+      'postgres_changes' as never,
+      { event: 'INSERT', table: 'mensajes_chat', filter: `conversacion_id=eq.${conversacionId}` } as never,
+      () => {
+        fetchMensajes();
+      },
+    );
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchMensajes, conversacionId]);
+
+  return { mensajes, refresh: fetchMensajes };
+}
+
 export async function fetchProducto(id: string): Promise<ProductoConVendedor | null> {
   const { data } = await supabase
     .from('productos')
@@ -265,4 +479,4 @@ export function useChallenges(sellerId: string | null) {
   return { challenges };
 }
 
-export type { Producto, Perfil };
+export type { Producto, Perfil, Conversacion, MensajeChat, Pedido, Notificacion };

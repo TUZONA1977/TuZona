@@ -1,15 +1,29 @@
-import { Gift, TrendingUp, Users, Wallet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, Gift, TrendingUp, Users, Wallet } from 'lucide-react';
 import { useReferralEarnings, useChallenges, useInviteProgress } from '@/lib/hooks';
-import { formatPrice } from '@/lib/format';
-import type { Seller } from '@/lib/types';
+import { supabase } from '@/lib/supabase';
+import { formatPrice, timeAgo } from '@/lib/format';
+import type { Seller, VentaConfirmada } from '@/lib/types';
 
 export default function EarningsPanel({ me }: { me: Seller }) {
   const earnings = useReferralEarnings(me.id);
   const progress = useInviteProgress(me.id);
   const { challenges } = useChallenges(me.id);
+  const [ventasAfiliadas, setVentasAfiliadas] = useState<VentaConfirmada[]>([]);
 
-  const sales = earnings.filter((e) => e.kind === 'venta');
-  const balance = earnings.reduce((s, e) => s + e.amount, 0);
+  useEffect(() => {
+    if (!me.id) return;
+    supabase
+      .from('ventas_confirmadas')
+      .select('*, producto:productos(titulo, moneda)')
+      .eq('afiliado_id', me.id)
+      .order('creado_en', { ascending: false })
+      .then(({ data }) => setVentasAfiliadas((data ?? []) as unknown as VentaConfirmada[]));
+  }, [me.id]);
+
+  const saldoReal = ventasAfiliadas.reduce((s, v) => s + Number(v.comision), 0);
+  const balance = Math.max(saldoReal, earnings.reduce((s, e) => s + e.amount, 0));
+  const ventas = ventasAfiliadas.length;
   const invited = progress?.invited ?? 0;
   const goal = progress?.goal ?? 5;
   const pct = Math.min(100, Math.round((invited / goal) * 100));
@@ -47,27 +61,43 @@ export default function EarningsPanel({ me }: { me: Seller }) {
         </p>
       </div>
 
-      {/* Historial */}
+      {/* Historial de comisiones reales */}
       <div className="mt-3">
         <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-          <TrendingUp size={13} /> Historial de ventas recomendadas
+          <TrendingUp size={13} /> Ventas recomendadas y comisión
         </p>
         <div className="mt-2 space-y-1.5">
-          {earnings.map((e) => (
-            <div key={e.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-800">{e.listing_title}</p>
-                <p className="text-[11px] text-slate-400">
-                  {e.kind === 'venta' ? `Compró ${e.buyer}` : 'Bono de invitación'}
+          {ventasAfiliadas.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-400">
+              Comparte enlaces de afiliado y aquí verás cada venta con tu comisión ganada.
+            </p>
+          ) : (
+            ventasAfiliadas.map((v) => (
+              <div key={v.id} className="rounded-xl bg-slate-50 px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-semibold text-slate-800">{v.producto?.titulo ?? 'Producto'}</p>
+                  <span className="shrink-0 text-xs font-extrabold text-emerald-600">
+                    +{formatPrice(Number(v.comision), v.producto?.moneda ?? 'Bs')}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Comisión pagada · {timeAgo(v.creado_en)}
                 </p>
               </div>
-              <span className={`shrink-0 text-xs font-extrabold ${e.kind === 'venta' ? 'text-emerald-600' : 'text-amber-500'}`}>
-                +{formatPrice(e.amount)}
-              </span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
+
+      {/* Aviso de campana: ventas por recomendación */}
+      {ventas > 0 && (
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 p-3">
+          <Bell size={14} className="shrink-0 text-emerald-600" />
+          <p className="text-[11px] font-semibold text-emerald-700">
+            Tienes {ventas} {ventas === 1 ? 'venta' : 'ventas'} recomendada{ventas === 1 ? '' : 's'} con comisión ganada. Revisa la campana para el detalle.
+          </p>
+        </div>
+      )}
 
       {/* Retos activos por producto */}
       {challenges.length > 0 && (
