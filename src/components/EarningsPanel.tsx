@@ -57,7 +57,7 @@ export default function EarningsPanel({ me }: { me: Seller }) {
         <p className="text-[11px] opacity-80">Saldo por comisiones y bonos</p>
         <p className="text-2xl font-extrabold">{formatPrice(balance)}</p>
         <p className="mt-1 text-[11px] opacity-80">
-          {sales.length} ventas logradas con tus enlaces
+          {ventas} {ventas === 1 ? 'venta' : 'ventas'} lograda{{ventas === 1 ? '' : 's'}} con tus enlaces
         </p>
       </div>
 

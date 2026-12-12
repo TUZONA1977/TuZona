@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import type { Moneda, ProductoConVendedor } from '@/lib/types';
 
 const MAX_PHOTOS = 10;
+const MONEDAS: Moneda[] = ['Bs', '$'];
 
 export default function EditListingScreen({
   listing,
@@ -167,29 +168,7 @@ export default function EditListingScreen({
         />
         <div className="mt-2 flex items-center gap-2 rounded-xl bg-slate-100 px-3">
           <div className="flex rounded-full bg-white p-0.5 shadow-sm">
-            {(['Bs', '
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Descripción del anuncio"
-          rows={4}
-          className="mt-2 w-full resize-none rounded-xl bg-slate-100 px-3 py-2.5 text-sm outline-none"
-        />
-      </section>
-
-      {error && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p>}
-
-      <button
-        onClick={save}
-        disabled={saving}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-4 text-sm font-bold text-white active:scale-[0.98] disabled:opacity-60"
-      >
-        {saving ? 'Guardando…' : <><CheckCircle2 size={18} /> Guardar cambios</>}
-      </button>
-    </div>
-  );
-}
-] as const).map((m) => (
+            {MONEDAS.map((m) => (
               <button
                 key={m}
                 onClick={() => setMoneda(m)}

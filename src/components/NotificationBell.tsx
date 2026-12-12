@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Bike, MessageCircle, QuestionCircle, ShoppingBag, TrendingUp, PackageCheck } from 'lucide-react';
+import { Bell, Bike, MessageCircle, HelpCircle, ShoppingBag, TrendingUp, PackageCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useNotificaciones } from '@/lib/hooks';
 import { timeAgo } from '@/lib/format';
@@ -7,7 +7,7 @@ import type { Notificacion } from '@/lib/types';
 
 const ICONOS: Record<string, typeof Bell> = {
   nueva_compra: ShoppingBag,
-  pregunta: QuestionCircle,
+  pregunta: HelpCircle,
   mensaje: MessageCircle,
   pedido_listo: PackageCheck,
   mototaxi_en_camino: Bike,
