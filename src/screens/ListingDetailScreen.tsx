@@ -4,6 +4,8 @@ import { OnlineDot, Stars } from '@/components/Badges';
 import ListingSocial from '@/components/ListingSocial';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { courierFee, fetchProducto, useReviews } from '@/lib/hooks';
+import { pedidoEstadoLabel } from '@/lib/format';
+import type { ModalidadPedido, ProductoConVendedor } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { commissionLabel, deliveryLabel, formatPrice, getDeliveryType } from '@/lib/format';
@@ -41,6 +43,7 @@ export default function ListingDetailScreen({
   const [qNombre, setQNombre] = useState('');
   const [qWhatsapp, setQWhatsapp] = useState('');
   const [qDireccion, setQDireccion] = useState('');
+  const [qModalidad, setQModalidad] = useState<ModalidadPedido | null>(null);
   const [qEnviado, setQEnviado] = useState(false);
   const [qDeliveryAviso, setQDeliveryAviso] = useState<string | null>(null);
   const [qError, setQError] = useState<string | null>(null);
@@ -205,31 +208,51 @@ export default function ListingDetailScreen({
 
   async function enviarPedidoSinRegistro() {
     if (!listing) return;
-    if (!qNombre.trim() || !qWhatsapp.trim() || !qDireccion.trim()) {
-      setQError('Completa tu nombre, WhatsApp y dirección de entrega.');
+    if (!qNombre.trim() || !qWhatsapp.trim()) {
+      setQError('Completa tu nombre y WhatsApp.');
+      return;
+    }
+    if (!qModalidad) {
+      setQError('Elige cómo recibirás tu pedido: retiro o mototaxi.');
+      return;
+    }
+    if (qModalidad === 'mototaxi_tuzona' && !qDireccion.trim()) {
+      setQError('Escribe la dirección de entrega para el mototaxi.');
+      return;
+    }
+    if (!session && !qDireccion.trim()) {
+      setQError('Escribe la dirección de entrega (o inicia sesión para retirar en tienda).');
       return;
     }
     setQError(null);
     setQDeliveryAviso(null);
-    const { error: err } = await supabase.from('pedidos_sin_registro').insert({
-      producto_id: listing.id,
-      nombre: qNombre.trim(),
-      whatsapp: qWhatsapp.trim(),
-      direccion_entrega: qDireccion.trim(),
-    });
-    if (err) {
+    const tarifa = qModalidad === 'mototaxi_tuzona' ? courierFee(listing.distancia_km) : 0;
+    const { data: pedidoCreado, error: err } = await supabase
+      .from('pedidos')
+      .insert({
+        producto_id: listing.id,
+        nombre: qNombre.trim(),
+        whatsapp: qWhatsapp.trim(),
+        direccion_entrega: qModalidad === 'mototaxi_tuzona' ? qDireccion.trim() : qDireccion.trim() || null,
+        modalidad: qModalidad,
+        estado: 'en_preparacion',
+        tarifa,
+        total: listing.precio + tarifa,
+        moneda: listing.moneda,
+        tienda_direccion: listing.perfiles?.direccion_tienda ?? null,
+      })
+      .select('id')
+      .maybeSingle();
+    if (err || !pedidoCreado) {
       setQError('No se pudo enviar el pedido. Intenta de nuevo.');
       return;
     }
-    if (getDeliveryType(listing.tipo_delivery, listing.delivery) === 'externo_tuzona') {
-      if (session && perfil) {
-        const requested = await createCourierRequest();
-        setQDeliveryAviso(requested ? 'También avisamos a los mototaxis conectados en tu zona.' : 'El pedido quedó registrado, pero no pudimos avisar a los repartidores.');
-      } else {
-        setQDeliveryAviso('El pedido quedó registrado. Para activar mototaxi TuZona en tiempo real, inicia sesión.');
-      }
-    }
     setQEnviado(true);
+    setQDeliveryAviso(
+      qModalidad === 'mototaxi_tuzona'
+        ? 'Tu pedido quedó En preparación. Cuando el vendedor lo tenga listo te avisaremos para que llames al mototaxi.'
+        : 'Tu pedido quedó En preparación. Te avisaremos cuando esté listo para retirar.',
+    );
   }
 
   if (loading) {
@@ -581,7 +604,7 @@ export default function ListingDetailScreen({
               <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-center">
                 <p className="text-sm font-bold text-emerald-700">¡Pedido enviado con éxito!</p>
                 <p className="mt-1 text-xs text-emerald-600">
-                  El vendedor te contactará por WhatsApp al número que indicaste.
+                  Quedó En preparación. El vendedor te contactará por WhatsApp al número que indicaste.
                 </p>
                 {qDeliveryAviso && (
                   <p className="mt-2 rounded-xl bg-orange-50 p-3 text-xs font-semibold text-orange-700">
@@ -610,13 +633,44 @@ export default function ListingDetailScreen({
                   inputMode="tel"
                   className="w-full rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
                 />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setQModalidad('retiro_tienda')}
+                    className={`rounded-xl border-2 p-3 text-left transition-colors ${
+                      qModalidad === 'retiro_tienda' ? 'border-brand-500 bg-brand-50' : 'border-slate-100 bg-slate-50'
+                    }`}
+                  >
+                    <Store size={16} className={qModalidad === 'retiro_tienda' ? 'text-brand-600' : 'text-slate-400'} />
+                    <p className="mt-1 text-xs font-bold text-slate-800">Retirar en tienda</p>
+                    <p className="text-[10px] text-slate-500">Sin costo de envío</p>
+                  </button>
+                  <button
+                    onClick={() => setQModalidad('mototaxi_tuzona')}
+                    className={`rounded-xl border-2 p-3 text-left transition-colors ${
+                      qModalidad === 'mototaxi_tuzona' ? 'border-brand-500 bg-brand-50' : 'border-slate-100 bg-slate-50'
+                    }`}
+                  >
+                    <Bike size={16} className={qModalidad === 'mototaxi_tuzona' ? 'text-brand-600' : 'text-slate-400'} />
+                    <p className="mt-1 text-xs font-bold text-slate-800">Mototaxi TuZona</p>
+                    <p className="text-[10px] text-slate-500">Tarifa ≈ {formatPrice(courierFee(listing.distancia_km), 'Bs')}</p>
+                  </button>
+                </div>
                 <textarea
                   value={qDireccion}
                   onChange={(e) => setQDireccion(e.target.value)}
-                  placeholder="Dirección de entrega (zona, calle, casa…)"
+                  placeholder={
+                    qModalidad === 'mototaxi_tuzona'
+                      ? 'Dirección de entrega del mototaxi (zona, calle, casa…)'
+                      : 'Dirección de entrega (opcional si retiras en tienda)'
+                  }
                   rows={2}
                   className="w-full resize-none rounded-xl bg-slate-100 px-3.5 py-2.5 text-sm outline-none"
                 />
+                {qModalidad === 'mototaxi_tuzona' && (
+                  <p className="rounded-xl bg-orange-50 p-3 text-[11px] font-semibold text-orange-700">
+                    Tu pedido queda En preparación; el mototaxi se llama después de que el vendedor marque "Pedido Listo". Tarifa estimada: {formatPrice(courierFee(listing.distancia_km), 'Bs')}.
+                  </p>
+                )}
                 {qError && <p className="rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-600">{qError}</p>}
                 <button
                   onClick={enviarPedidoSinRegistro}

@@ -242,6 +242,7 @@ export interface SolicitudDelivery {
   estado: 'pendiente' | 'captada' | 'entregada' | 'cancelada';
   captada_por: string | null;
   localidad: string;
+  pedido_id: string | null;
   creado_en: string;
 }
 
