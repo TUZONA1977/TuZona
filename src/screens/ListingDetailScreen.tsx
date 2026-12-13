@@ -8,9 +8,8 @@ import { pedidoEstadoLabel } from '@/lib/format';
 import type { ModalidadPedido, ProductoConVendedor } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { commissionLabel, deliveryLabel, formatPrice, getDeliveryType } from '@/lib/format';
+import { commissionLabel, formatPrice } from '@/lib/format';
 import { Wallet } from 'lucide-react';
-import type { ProductoConVendedor } from '@/lib/types';
 
 export default function ListingDetailScreen({
   listingId,
@@ -32,7 +31,6 @@ export default function ListingDetailScreen({
   const [showVideo, setShowVideo] = useState(false);
   const [reported, setReported] = useState(false);
   const [shared, setShared] = useState(false);
-  const [courierAsked, setCourierAsked] = useState(false);
   const [affCode, setAffCode] = useState<string | null>(null);
   const [saleConfirmed, setSaleConfirmed] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -152,35 +150,6 @@ export default function ListingDetailScreen({
     }
   }
 
-  async function createCourierRequest(): Promise<boolean> {
-    if (!listing || !perfil) return false;
-    if (courierAsked) return true;
-    const { error } = await supabase.from('solicitudes_delivery').insert({
-      producto_id: listing.id,
-      comprador_id: perfil.id,
-      vendedor_id: listing.vendedor_id,
-      titulo: listing.titulo,
-      retiro: listing.perfiles?.localidad ?? 'San Sebastián',
-      entrega: perfil.localidad,
-      distancia_km: listing.distancia_km ?? 1,
-      tarifa: courierFee(listing.distancia_km),
-      localidad: perfil.localidad,
-    });
-    if (error) return false;
-    setCourierAsked(true);
-    return true;
-  }
-
-  async function requestCourier() {
-    if (!session) {
-      onNeedAuth();
-      return;
-    }
-    if (!listing || getDeliveryType(listing.tipo_delivery, listing.delivery) !== 'externo_tuzona') return;
-    const requested = await createCourierRequest();
-    if (!requested) setQError('No se pudo alertar a los repartidores. Intenta de nuevo.');
-  }
-
   async function confirmSale() {
     if (!listing || !perfil || perfil.id !== listing.vendedor_id || saleConfirmed) return;
     setSaleConfirmed(true);
@@ -272,12 +241,7 @@ export default function ListingDetailScreen({
   const vendedor = listing.perfiles;
   const fotos = listing.fotos.length ? listing.fotos : [''];
   const isOwner = perfil?.id === listing.vendedor_id;
-  const onlineCouriers: { name: string; vehicle: string }[] = [
-    { name: 'Pedro', vehicle: 'moto' },
-    { name: 'Luisa', vehicle: 'bicicleta' },
-  ];
   const hasChallenge = listing.reto_meta != null;
-  const deliveryType = getDeliveryType(listing.tipo_delivery, listing.delivery);
   const commissionText = commissionLabel(listing.comision_tipo, listing.comision_valor, listing.comision);
 
   return (
@@ -330,8 +294,8 @@ export default function ListingDetailScreen({
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">{listing.estado}</span>
           <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">{listing.categoria}</span>
-          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${deliveryType === 'externo_tuzona' ? 'bg-orange-100 text-orange-700' : deliveryType === 'propio' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
-            <Bike size={12} /> {deliveryLabel(deliveryType)}
+          <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 font-semibold text-orange-700">
+            <Bike size={12} /> Mototaxi TuZona disponible
           </span>
           {commissionText && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-700">
@@ -414,41 +378,20 @@ export default function ListingDetailScreen({
           </div>
         )}
 
-        {/* Delivery */}
-        {deliveryType === 'externo_tuzona' ? (
-          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
-            <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
-              <Bike size={16} className="text-brand-500" /> Delivery Externo TuZona (Mototaxis)
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Al comprar, avisamos a los repartidores conectados en la zona. El primero en aceptar toma tu envío.
-            </p>
-            <div className="mt-2 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-              <span className="text-xs font-semibold text-slate-600">Tarifa estimada</span>
-              <span className="text-sm font-extrabold text-brand-600">≈ {formatPrice(courierFee(listing.distancia_km), 'Bs')}</span>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              {onlineCouriers.map((c) => (
-                <span key={c.name} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> {c.name} · {c.vehicle}
-                </span>
-              ))}
-            </div>
-            <button
-              onClick={requestCourier}
-              className={`mt-3 flex w-full items-center justify-center gap-2 rounded-full py-3 text-xs font-bold text-white active:scale-[0.99] ${courierAsked ? 'bg-emerald-500' : 'bg-slate-900'}`}
-            >
-              <Bike size={15} /> {courierAsked ? '¡Repartidor solicitado! Esperando captura' : 'Pedir con Repartidor TuZona'}
-            </button>
+        {/* Delivery: el flujo se elige al comprar */}
+        <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
+          <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
+            <Bike size={16} className="text-brand-500" /> Delivery con Mototaxi TuZona
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            Al pulsar Comprar eliges Retirar en tienda o Mototaxi TuZona. El pedido queda En preparación y, cuando el
+            vendedor lo marque como Listo, podrás llamar al mototaxi para que lo busque y lo entregue.
+          </p>
+          <div className="mt-2 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+            <span className="text-xs font-semibold text-slate-600">Tarifa estimada del viaje</span>
+            <span className="text-sm font-extrabold text-brand-600">≈ {formatPrice(courierFee(listing.distancia_km), 'Bs')}</span>
           </div>
-        ) : (
-          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">
-            <p className="flex items-center gap-2 text-sm font-bold text-slate-800"><Bike size={16} className="text-brand-500" /> {deliveryLabel(deliveryType)}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {deliveryType === 'propio' ? 'El vendedor coordina directamente la entrega contigo.' : 'Coordina el retiro directamente con el vendedor.'}
-            </p>
-          </div>
-        )}
+        </div>
 
         {/* Métodos de pago y horario */}
         <div className="mt-4 rounded-2xl bg-white p-4 shadow-card">

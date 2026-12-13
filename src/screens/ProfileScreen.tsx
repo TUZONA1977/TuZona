@@ -23,6 +23,7 @@ import { compressImage } from '@/lib/image';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import CourierPanel from '@/components/CourierPanel';
 import EarningsPanel from '@/components/EarningsPanel';
+import OrdersPanel from '@/components/OrdersPanel';
 import type { ProductoConVendedor, Seller } from '@/lib/types';
 
 export default function ProfileScreen({
@@ -487,6 +488,9 @@ export default function ProfileScreen({
 
       {/* Ganancias y premios */}
       <EarningsPanel me={me} />
+
+      {/* Pedidos: ventas por despachar y mis compras */}
+      <OrdersPanel />
 
       {/* Repartidor local */}
       <CourierPanel />
