@@ -67,6 +67,7 @@ export default function ListingDetailScreen({
   }
 
   function paymentText(): string {
+    if (!listing) return '';
     const p = listing.perfiles;
     if (!p) return '';
     const parts: string[] = [];

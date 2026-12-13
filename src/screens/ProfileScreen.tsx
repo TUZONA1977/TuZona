@@ -161,6 +161,7 @@ export default function ProfileScreen({
   const totalViews = mine.reduce((s, l) => s + l.vistas, 0);
 
   async function saveBankData() {
+    if (!perfil) return;
     setSavingBank(true);
     setBankSaved(false);
     const { error: err } = await supabase
